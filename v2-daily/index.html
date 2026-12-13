@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1B211D">
+<title>Daily strength story</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="../icons/icon-192.png">
+<link rel="apple-touch-icon" href="../icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../core/base.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="fog" aria-hidden="true"><svg width="0" height="0"><filter id="mist"><feTurbulence type="fractalNoise" baseFrequency=".006 .012" numOctaves="4" seed="7"/><feColorMatrix values="0 0 0 0 .68  0 0 0 0 .72  0 0 0 0 .69  0 0 0 1.6 -.55"/><feGaussianBlur stdDeviation="8"/></filter></svg><div class="fog-layer"></div><div class="grain"></div></div>
+<header class="mast">
+  <p class="mast-brand"><b>Daily</b><span>Strength story</span></p>
+  <span class="mast-rule"></span>
+  <p class="mast-time"><i id="date"></i><span id="clock"></span></p>
+  <button class="mast-btn" id="backup" aria-label="Backup"></button>
+</header>
+<main id="view" tabindex="-1"></main>
+<nav class="dock" aria-label="Main">
+  <button data-go="today">Today</button>
+  <button data-go="week">Week</button>
+  <button data-go="progress">Progress</button>
+</nav>
+<script type="module" src="app.js"></script>
+</body>
+</html>
