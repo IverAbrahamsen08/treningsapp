@@ -1,5 +1,5 @@
 // Offline support: stale-while-revalidate for same-origin files. Videos (cross-origin) always go to the network.
-const CACHE = 'treningsapp-v1';
+const CACHE = 'treningsapp-v2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(
   caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
