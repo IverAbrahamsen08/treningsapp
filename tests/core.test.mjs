@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
 import { PLAN } from '../core/plan.js';
 import { EXERCISES } from '../core/exercises.js';
 import * as L from '../core/logic.js';
@@ -164,4 +166,17 @@ test('swap: every library exercise works in every slot type; unknown ones fall b
 test('old backups without swaps still import', () => {
   const r = importJSON(JSON.stringify({ logs: {} }));
   assert.deepEqual([r.state.swaps, r.state.custom], [{}, {}]);
+});
+
+test('service worker: lists every app file and has a fresh version', () => {
+  const root = new URL('../', import.meta.url);
+  const src = readFileSync(new URL('sw.js', root), 'utf8');
+  const [files, version] = new Function('self', `${src}; return [FILES, VERSION];`)({ addEventListener() {} });
+  for (const dir of ['core', 'v2-daily', 'v4-tavle']) for (const f of readdirSync(new URL(dir, root))) assert.ok(files.includes(`${dir}/${f}`), `${dir}/${f} missing in sw.js`);
+  const h = createHash('sha256');
+  for (const f of files) {
+    const b = readFileSync(new URL(f, root));
+    h.update(/\.(woff2|png)$/.test(f) ? b : b.toString('utf8').replaceAll('\r\n', '\n'));
+  }
+  assert.equal(version, h.digest('hex').slice(0, 10));
 });
