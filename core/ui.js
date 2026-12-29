@@ -1,12 +1,12 @@
 // Shared UI pieces: exercise sheet with video, rest timer, backup menu, service worker.
 // Each version styles them through the classes .sheet*, .rest*, and CSS variables.
-import { EXERCISES, WARMUPS, embedUrl, videoUrl } from './exercises.js';
+import { WARMUPS, embedUrl, videoUrl } from './exercises.js';
 import { downloadBackup, importJSON } from './store.js';
 import { icon } from './icons.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-function dialog(cls, html) {
+export function dialog(cls, html) {
   const d = document.createElement('dialog');
   d.className = `sheet ${cls}`;
   d.innerHTML = html;
@@ -40,16 +40,15 @@ function mountVideo(d, videos) {
   show(0);
 }
 
-/** Exercise info + video. item is optional (adds the target line). */
-export function openExerciseSheet(exKey, item) {
-  const ex = EXERCISES[exKey];
+/** Exercise info + video (if it has one). item is optional (adds the target line). */
+export function openExerciseSheet(ex, item) {
   const d = dialog('sheet-ex', `<div class="sheet-body">
     <header class="sheet-head"><h2>${esc(ex.name)}</h2><button class="sheet-close" data-close aria-label="Close">${icon('close')}</button></header>
     ${item ? `<p class="sheet-target">${esc(item.full)}</p>` : ''}
     <p class="sheet-how">${esc(ex.how)}</p>
-    ${videoBlock(ex.videos)}
+    ${ex.videos.length ? videoBlock(ex.videos) : ''}
   </div>`);
-  mountVideo(d, ex.videos);
+  if (ex.videos.length) mountVideo(d, ex.videos);
   return d;
 }
 
@@ -105,7 +104,8 @@ export function openBackupSheet(state, onImported) {
     if (!f) return;
     const r = importJSON(await f.text());
     d.querySelector('.sheet-msg').textContent = r.ok ? 'Restored.' : r.error;
-    if (r.ok) onImported?.(r.state);
+    // Update the shared state object in place: the event handlers hold a reference to it.
+    if (r.ok) { Object.assign(state, r.state); onImported?.(state); }
   };
   return d;
 }

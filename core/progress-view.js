@@ -1,6 +1,5 @@
 // Shared progress section: exercise picker + line chart, max pull-ups, volume per session, consistency.
-import { EXERCISES } from './exercises.js';
-import { history, chartableExercises, maxHistory, sessionVolume, sessionProgress, SESSIONS, iso } from './logic.js';
+import { exInfo, history, chartableExercises, maxHistory, sessionVolume, sessionProgress, SESSIONS, iso } from './logic.js';
 import { lineChart, barChart } from './chart.js';
 import { addMax } from './store.js';
 import { esc } from './ui.js';
@@ -10,7 +9,7 @@ const DEFAULT_EX = ['bss', 'db-bench', 'nordics', 'back-hold'];
 
 export function progressHTML(state, selected, { width = 340 } = {}) {
   const exs = chartableExercises(state);
-  const all = [...new Set([...exs, ...DEFAULT_EX])];
+  const all = [...new Set([...exs, ...Object.keys(state.custom).filter((k) => exInfo(state, k)), ...DEFAULT_EX])];
   const ex = selected && all.includes(selected) ? selected : all[0];
   const h = history(state, ex);
   const unit = UNIT[h[0]?.unit] ?? '';
@@ -24,7 +23,7 @@ export function progressHTML(state, selected, { width = 340 } = {}) {
 
   return `<section class="pg-block pg-ex">
     <label class="pg-pick"><span>Exercise</span>
-      <select data-pg-ex>${all.map((k) => `<option value="${k}" ${k === ex ? 'selected' : ''}>${esc(EXERCISES[k].name)}${exs.includes(k) ? '' : ' (no data)'}</option>`).join('')}</select>
+      <select data-pg-ex>${all.map((k) => `<option value="${k}" ${k === ex ? 'selected' : ''}>${esc(exInfo(state, k).name)}${exs.includes(k) ? '' : ' (no data)'}</option>`).join('')}</select>
     </label>
     <div class="pg-stats">
       <p><b>${best ?? '–'}</b><span>best ${unit}</span></p>

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { PLAN } from '../core/plan.js';
 import { EXERCISES } from '../core/exercises.js';
 import * as L from '../core/logic.js';
-import { load, importJSON, setLog, addMax } from '../core/store.js';
+import { load, importJSON, exportJSON, setLog, addMax } from '../core/store.js';
+import { swapExercise, addCustom } from '../core/actions.js';
 
 const done = (o) => ({ rir: null, done: true, ...o });
 
@@ -86,4 +87,81 @@ test('import rejects malformed files and keeps data', () => {
   assert.ok(load().logs['51-A-5']);
   assert.equal(importJSON(JSON.stringify({ logs: { '51-A-6': { sets: [] } } })).ok, true);
   assert.ok(load().logs['51-A-6']);
+});
+
+/* ---------- swaps + own exercises ---------- */
+const fresh = () => Object.assign(load(), { logs: {}, maxPullups: [], swaps: {}, custom: {} });
+const bench = (w) => PLAN[w].sessions[1].items.find((i) => i.ex === 'db-bench');
+
+test('swap: barbell and dumbbell bench keep separate weights and history', () => {
+  const s = fresh();
+  setLog(s, bench(0).id, [done({ kg: 20, reps: 8 })]);
+  swapExercise(s, bench(1), 'barbell-bench');
+  assert.equal(L.effective(s, bench(1)).ex, 'barbell-bench');
+  assert.deepEqual([L.prefill(s, bench(1))[0].kg, L.prefill(s, bench(1))[0].reps], [null, 6]);
+  setLog(s, bench(1).id, [done({ kg: 60, reps: 6 })]);
+  assert.equal(L.effective(s, bench(2)).ex, 'db-bench');
+  assert.equal(L.prefill(s, bench(2))[0].kg, 20);
+  assert.equal(L.lastTime(s, bench(2)).sets[0].kg, 20);
+  assert.deepEqual(L.history(s, 'barbell-bench').map((p) => p.value), [60]);
+  assert.deepEqual(L.history(s, 'db-bench').map((p) => p.value), [20]);
+  swapExercise(s, bench(2), 'barbell-bench');
+  assert.equal(L.prefill(s, bench(2))[0].kg, 60);
+});
+
+test('swap: logged sets move to the other exercise and back, untouched sets are refilled', () => {
+  const s = fresh();
+  setLog(s, bench(0).id, [done({ kg: 60, reps: 8 }), ...L.prefill(s, bench(0)).slice(1)], 'barbell at dad');
+  swapExercise(s, bench(0), 'barbell-bench');
+  assert.deepEqual(L.history(s, 'barbell-bench').map((p) => p.value), [60]);
+  assert.deepEqual(L.history(s, 'db-bench'), []);
+  assert.equal(s.logs[bench(0).id].sets[1].kg, null);
+  assert.equal(s.logs[bench(0).id].note, 'barbell at dad');
+  swapExercise(s, bench(0), 'db-bench');
+  assert.equal(s.swaps[bench(0).id], undefined);
+  assert.equal(s.logs[bench(0).id].sets[0].kg, 60);
+  assert.equal(s.logs[bench(0).id].sets[1].kg, 18);
+});
+
+test('swap: values typed but not ticked are kept', () => {
+  const s = fresh();
+  const sets = L.prefill(s, bench(0)); sets[1] = { ...sets[1], kg: 55 };
+  setLog(s, bench(0).id, sets);
+  swapExercise(s, bench(0), 'barbell-bench');
+  assert.deepEqual(s.logs[bench(0).id].sets.map((x) => x.kg), [null, 55, null]);
+});
+
+test('own exercise: saved, reused by name, prefilled and charted', () => {
+  const s = fresh();
+  assert.equal(addCustom(s, { name: '  ', mode: 'kg-reps' }), null);
+  const key = addCustom(s, { name: ' Cable row ', mode: 'kg-reps', kg: 35 });
+  assert.equal(addCustom(s, { name: 'cable ROW', mode: 'reps' }), key);
+  swapExercise(s, bench(0), key);
+  assert.equal(L.exInfo(s, key).name, 'Cable row');
+  assert.equal(L.prefill(s, bench(0))[0].kg, 35);
+  setLog(s, bench(0).id, [done({ kg: 40, reps: 8 })]);
+  assert.deepEqual(L.chartableExercises(s), [key]);
+  assert.equal(L.history(s, key)[0].value, 40);
+  const back = importJSON(exportJSON(load()));
+  assert.equal(back.state.swaps[bench(0).id], key);
+  assert.equal(back.state.custom[key].name, 'Cable row');
+});
+
+test('swap: every library exercise works in every slot type; unknown ones fall back to the plan', () => {
+  const s = fresh();
+  const slots = [...new Map(PLAN.flatMap((w) => w.sessions.flatMap((x) => x.items)).map((i) => [i.mode + !!i.pct, i])).values()];
+  for (const slot of slots) for (const ex of Object.keys(EXERCISES)) {
+    s.swaps = { [slot.id]: ex };
+    const e = L.effective(s, slot);
+    assert.equal(e.ex, ex);
+    assert.equal(L.prefill(s, slot).length, slot.sets);
+    assert.doesNotMatch(e.target, /undefined|null|NaN/);
+  }
+  s.swaps = { [bench(0).id]: 'custom-gone' };
+  assert.equal(L.effective(s, bench(0)).ex, 'db-bench');
+});
+
+test('old backups without swaps still import', () => {
+  const r = importJSON(JSON.stringify({ logs: {} }));
+  assert.deepEqual([r.state.swaps, r.state.custom], [{}, {}]);
 });

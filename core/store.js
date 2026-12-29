@@ -1,6 +1,7 @@
 // Persistence in localStorage (one key shared by all versions on the same origin).
 export const KEY = 'treningsapp.v1';
-const empty = () => ({ logs: {}, maxPullups: [], settings: { rest: 90 } });
+// swaps: plan item id -> exercise key used instead; custom: own exercises by key ({ name, mode, kg })
+const empty = () => ({ logs: {}, maxPullups: [], swaps: {}, custom: {}, settings: { rest: 90 } });
 
 const mem = new Map();
 const fallback = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
@@ -45,7 +46,8 @@ export function importJSON(text) {
   let s;
   try { s = JSON.parse(text); } catch { return { ok: false, error: 'Not a valid backup file (not JSON).' }; }
   if (!valid(s)) return { ok: false, error: 'This file is not a treningsapp backup.' };
-  const state = { ...empty(), logs: s.logs, maxPullups: Array.isArray(s.maxPullups) ? s.maxPullups : [], settings: { ...empty().settings, ...s.settings } };
+  const obj = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : {});
+  const state = { ...empty(), logs: s.logs, swaps: obj(s.swaps), custom: obj(s.custom), maxPullups: Array.isArray(s.maxPullups) ? s.maxPullups : [], settings: { ...empty().settings, ...s.settings } };
   save(state);
   return { ok: true, state };
 }

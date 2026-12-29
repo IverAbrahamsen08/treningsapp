@@ -17,6 +17,7 @@ const P = {
   external: '<path d="M14 5h5v5M19 5l-8 8M17 14v5H5V7h5"/>',
   note: '<path d="M5 19l1-4L16 5l3 3L9 18z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  swap: '<path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/>',
   up2: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
 };

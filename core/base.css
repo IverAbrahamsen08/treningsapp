@@ -58,6 +58,19 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .it-play { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; flex: none; background: var(--it-play-bg, rgb(0 0 0 / .06)); color: var(--it-play-fg, currentColor); }
 .it-play .ic { width: 16px; height: 16px; }
 .it-target { margin: 0; color: var(--it-muted, #555); font-size: .95rem; }
+.it-swap { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 14px; margin-top: 4px; border: 1px solid var(--it-line, rgb(0 0 0 / .2)); border-radius: var(--it-radius, 8px); background: transparent; color: inherit; font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer; }
+.it-instead { margin: 0; font-size: .85rem; color: var(--it-muted, #555); }
+.sheet-swap h3 { margin: 6px 0 0; font-size: 1rem; }
+.swap-list { list-style: none; margin: 0; padding: 0; }
+.swap-list button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 52px; padding: 6px 0; border: 0; border-bottom: 1px solid var(--it-field-line, rgb(0 0 0 / .15)); background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.swap-list small { font-weight: 400; color: var(--sheet-muted, #555); }
+.swap-list [aria-current] { color: var(--sheet-accent, #111); }
+.swap-more summary { display: flex; align-items: center; gap: 8px; min-height: 52px; font-weight: 600; cursor: pointer; list-style: none; }
+.swap-more summary::-webkit-details-marker { display: none; }
+.swap-new { display: grid; gap: 12px; padding-bottom: 8px; }
+.swap-new label { display: grid; gap: 4px; font-size: .88rem; color: var(--sheet-muted, #555); }
+.swap-new label[hidden] { display: none; }
+.swap-new input, .swap-new select { box-sizing: border-box; width: 100%; min-height: 48px; padding: 0 12px; border: 1px solid var(--it-line, rgb(0 0 0 / .2)); border-radius: var(--it-radius, 8px); background: var(--sheet-bg, #fff); color: var(--sheet-fg, #111); font: inherit; font-size: 1rem; }
 .it-last { margin: 0; font-size: .85rem; color: var(--it-muted, #555); font-variant-numeric: tabular-nums; }
 .it-last span { font-weight: 650; margin-right: .35em; }
 .it-hint { margin: 0; font-size: .88rem; padding: 8px 10px; border-radius: var(--it-radius, 8px); background: var(--it-hint-bg, rgb(0 0 0 / .05)); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }

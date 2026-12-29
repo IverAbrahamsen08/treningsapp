@@ -1,4 +1,5 @@
 import { PLAN } from './plan.js';
+import { EXERCISES } from './exercises.js';
 
 export const iso = (d) => {
   const x = new Date(d);
@@ -25,13 +26,44 @@ export function nextSession(date = new Date()) {
   return SESSIONS.find((s) => s.date >= d) ?? SESSIONS[SESSIONS.length - 1];
 }
 
+export const CUSTOM_MODES = { 'kg-reps': 'kg × reps', reps: 'Reps only', secs: 'Seconds' };
+
+/** Name, how-to and videos of a library or own exercise; null if unknown. */
+export function exInfo(state, ex) {
+  if (Object.hasOwn(EXERCISES, ex)) return EXERCISES[ex];
+  const c = Object.hasOwn(state.custom, ex) ? state.custom[ex] : null;
+  if (!c?.name) return null;
+  return { name: String(c.name), how: 'Your own exercise.', videos: [], mode: Object.hasOwn(CUSTOM_MODES, c.mode) ? c.mode : 'kg-reps', kg: c.kg };
+}
+
+const MEASURE = { 'kg-reps': 'reps', reps: 'reps', test: 'reps', secs: 'secs', 'kg-secs': 'secs', 'kg-m': 'm', tick: 'tick' };
+
+/** The plan item as it is actually done: with the swapped-in exercise if there is one. */
+export function effective(state, item) {
+  const { item: base, session } = ITEMS.get(item.id);
+  const ex = state.swaps[base.id];
+  const info = ex && ex !== base.ex ? exInfo(state, ex) : null;
+  if (!info) return base;
+  // How the plan itself doses this exercise around that date (mode, level, sides, weight).
+  const own = SESSIONS.flatMap((s) => s.items.filter((i) => i.ex === ex).map((i) => ({ i, date: s.date })));
+  const tpl = (own.filter((o) => o.date <= session.date).pop() ?? own[0])?.i ?? { mode: info.mode, kg: info.kg };
+  const dose = MEASURE[tpl.mode] === MEASURE[base.mode] ? base : tpl;
+  const amount = dose.reps ?? (dose.secs && `${dose.secs} s`) ?? (dose.meters && `${dose.meters} m`);
+  const target = amount ? `${base.sets}×${amount}` : `${base.sets} sets`;
+  return {
+    id: base.id, group: base.group, sets: base.sets, ex, mode: tpl.mode, level: tpl.level, side: tpl.side, kg: tpl.kg,
+    reps: dose.reps, secs: dose.secs, meters: dose.meters, target, full: `${info.name} ${target}`, planEx: base.ex,
+  };
+}
+
 const doneSets = (log) => (log?.sets ?? []).filter((s) => s.done);
 
 /** Logged sessions of one exercise, oldest first: [{item, session, log}] */
 export function logsForEx(state, ex) {
   return Object.entries(state.logs)
-    .map(([id, log]) => ({ ...ITEMS.get(id), log }))
-    .filter((r) => r.item && r.item.ex === ex && doneSets(r.log).length)
+    .filter(([id]) => ITEMS.has(id))
+    .map(([id, log]) => ({ item: effective(state, itemById(id)), session: ITEMS.get(id).session, log }))
+    .filter((r) => r.item.ex === ex && doneSets(r.log).length)
     .sort((a, b) => a.session.date.localeCompare(b.session.date));
 }
 
@@ -49,6 +81,7 @@ export function pullupTarget(state, pct) {
 
 /** Starting values for the sets of an item: previous log of the same exercise, else plan values. */
 export function prefill(state, item) {
+  item = effective(state, item);
   if (state.logs[item.id]?.sets?.length) return state.logs[item.id].sets;
   const prev = logsForEx(state, item.ex).filter((r) => r.item.id !== item.id).pop();
   const planSet = {
@@ -66,7 +99,7 @@ export function prefill(state, item) {
 
 /** Last time's sets of the same exercise (for "last time" display), or null. */
 export function lastTime(state, item) {
-  const prev = logsForEx(state, item.ex).filter((r) => r.session.date < sessionOf(item).date).pop();
+  const prev = logsForEx(state, effective(state, item).ex).filter((r) => r.session.date < sessionOf(item).date).pop();
   return prev ? { date: prev.session.date, sets: doneSets(prev.log) } : null;
 }
 export const sessionOf = (item) => ITEMS.get(item.id).session;
@@ -111,7 +144,7 @@ export function sessionProgress(state, session) {
 export function chartableExercises(state) {
   const counts = {};
   for (const [id, log] of Object.entries(state.logs)) {
-    const it = itemById(id);
+    const it = ITEMS.has(id) ? effective(state, itemById(id)) : null;
     if (it && METRIC[it.mode] && doneSets(log).length) counts[it.ex] = (counts[it.ex] ?? 0) + 1;
   }
   return Object.keys(counts).sort((a, b) => counts[b] - counts[a]);

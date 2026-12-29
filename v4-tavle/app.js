@@ -1,7 +1,7 @@
 import { PLAN } from '../core/plan.js';
 import { load } from '../core/store.js';
-import { currentWeek, todaySession, nextSession, sessionById, itemById, sessionProgress, iso } from '../core/logic.js';
-import { EXERCISES, WARMUPS } from '../core/exercises.js';
+import { currentWeek, todaySession, nextSession, sessionById, itemById, sessionProgress, effective, exInfo, iso } from '../core/logic.js';
+import { WARMUPS } from '../core/exercises.js';
 import { itemHTML, bindItems } from '../core/session-view.js';
 import { getSets } from '../core/actions.js';
 import { progressHTML, bindProgress } from '../core/progress-view.js';
@@ -44,7 +44,7 @@ function board() {
 function focus() {
   const s = sessionById(ui.session);
   const n = s.items.length;
-  const segs = `<ol class="f-segs" aria-label="Exercises">${['W', ...s.items].map((it, i) => `<li><button data-step="${i}" class="${i === ui.step ? 'is-cur' : ''} ${i && done(it) ? 'is-done' : ''}" aria-label="${i ? EXERCISES[it.ex].name : 'Warm-up'}"></button></li>`).join('')}</ol>`;
+  const segs = `<ol class="f-segs" aria-label="Exercises">${['W', ...s.items].map((it, i) => `<li><button data-step="${i}" class="${i === ui.step ? 'is-cur' : ''} ${i && done(it) ? 'is-done' : ''}" aria-label="${i ? esc(exInfo(state, effective(state, it).ex).name) : 'Warm-up'}"></button></li>`).join('')}</ol>`;
   let body;
   if (ui.step === 0) {
     const wu = WARMUPS[s.warmup];

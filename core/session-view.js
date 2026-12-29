@@ -1,11 +1,11 @@
 // Shared exercise block (set rows, last time, hints, note) + event wiring.
 // Versions style it through .it*, .set*, .fld, .grp classes.
 import { EXERCISES } from './exercises.js';
-import { fieldsFor, showRir, getSets, updateSet, toggleDone, setNote, fmtSet } from './actions.js';
-import { lastTime, suggestIncrease, latestMax, sessionProgress } from './logic.js';
+import { fieldsFor, showRir, getSets, updateSet, toggleDone, setNote, swapExercise, addCustom, fmtSet } from './actions.js';
+import { lastTime, suggestIncrease, latestMax, sessionProgress, effective, exInfo, itemById as planItem, CUSTOM_MODES } from './logic.js';
 import { addMax } from './store.js';
 import { icon } from './icons.js';
-import { esc, openExerciseSheet, openWarmupSheet, startRest } from './ui.js';
+import { esc, dialog, openExerciseSheet, openWarmupSheet, startRest } from './ui.js';
 
 const short = (d) => { const [, m, day] = d.split('-'); return `${+day}.${+m}.`; };
 const sideLabel = { leg: 'per leg', side: 'per side', arm: 'per arm' };
@@ -28,7 +28,8 @@ function setRow(item, s, i) {
 }
 
 export function itemHTML(state, item, { compact = false } = {}) {
-  const ex = EXERCISES[item.ex];
+  item = effective(state, item);
+  const ex = exInfo(state, item.ex);
   const sets = getSets(state, item);
   const last = lastTime(state, item);
   const note = state.logs[item.id]?.note ?? '';
@@ -43,14 +44,52 @@ export function itemHTML(state, item, { compact = false } = {}) {
   const label = item.ex === 'copenhagen' ? `${ex.name} · L${item.level}` : ex.name;
   return `<article class="it ${sets.every((s) => s.done) ? 'is-complete' : ''}" data-item="${item.id}">
     <header class="it-head">
-      <button class="it-name" data-info>${esc(label)}<span class="it-play">${icon('play')}<span class="vh">How to</span></span></button>
+      <button class="it-name" data-info>${esc(label)}<span class="it-play">${icon(ex.videos.length ? 'play' : 'info')}<span class="vh">How to</span></span></button>
       <p class="it-target">${esc(item.target || item.full)}${item.side && !item.target.includes('per') ? ` ${sideLabel[item.side]}` : ''}</p>
+      ${compact ? '' : `<button class="it-swap" data-swap>${icon('swap')} Swap</button>`}
+      ${item.planEx ? `<p class="it-instead">Instead of ${esc(EXERCISES[item.planEx].name)}</p>` : ''}
     </header>
     ${last && !compact ? `<p class="it-last"><span>Last ${short(last.date)}</span> ${esc(last.sets.map((s) => fmtSet(item, s)).join(' · '))}</p>` : ''}
     ${hints.join('')}
     <ol class="sets sets-${item.mode}">${sets.map((s, i) => setRow(item, s, i)).join('')}</ol>
     ${compact ? '' : `<details class="it-note" ${note ? 'open' : ''}><summary>${icon('note')} Note</summary><textarea data-note rows="2" placeholder="How did it feel? Pain, technique…">${esc(note)}</textarea></details>`}
   </article>`;
+}
+
+/** Pick another exercise for this slot, or make a new one. onPick runs after the swap. */
+function openSwapSheet(state, item, onPick) {
+  const cur = effective(state, item).ex;
+  const plan = planItem(item.id).ex;
+  const mine = Object.keys(state.custom).filter((k) => exInfo(state, k));
+  const sug = [...new Set([plan, ...(EXERCISES[plan].alts ?? [])])];
+  const all = Object.keys(EXERCISES).filter((k) => k !== 'pullup-test');
+  const byName = (a, b) => exInfo(state, a).name.localeCompare(exInfo(state, b).name);
+  const list = (keys) => `<ul class="swap-list">${keys.map((k) => `<li><button data-ex="${esc(k)}" ${k === cur ? 'aria-current="true"' : ''}>
+    <span>${esc(exInfo(state, k).name)}${k === plan ? ' <small>in the plan</small>' : ''}</span>${k === cur ? icon('check') : ''}</button></li>`).join('')}</ul>`;
+  const d = dialog('sheet-swap', `<div class="sheet-body">
+    <header class="sheet-head"><h2>Swap exercise</h2><button class="sheet-close" data-close aria-label="Close">${icon('close')}</button></header>
+    <p class="sheet-how">Only for this session. Sets you have already logged move to the exercise you pick.</p>
+    ${list(sug)}
+    ${mine.length ? `<h3>My exercises</h3>${list(mine.sort(byName))}` : ''}
+    <details class="swap-more"><summary>${icon('plus')} New exercise</summary>
+      <form class="swap-new">
+        <label><span>Name</span><input name="name" required maxlength="60" autocomplete="off"></label>
+        <label><span>Measured in</span><select name="mode">${Object.entries(CUSTOM_MODES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+        <label data-kg><span>Starting weight, kg (optional)</span><input name="kg" type="number" inputmode="decimal" min="0" step="any"></label>
+        <button class="sheet-action">Save and use</button>
+      </form></details>
+    <details class="swap-more"><summary>${icon('list')} All exercises</summary>${list(all.filter((k) => !sug.includes(k)).sort(byName))}</details>
+  </div>`);
+  const pick = (ex) => { swapExercise(state, item, ex); d.close(); onPick(); };
+  d.addEventListener('click', (e) => { const b = e.target.closest('[data-ex]'); if (b) pick(b.dataset.ex); });
+  const form = d.querySelector('form');
+  form.mode.onchange = () => { form.querySelector('[data-kg]').hidden = form.mode.value !== 'kg-reps'; };
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(form));
+    const key = addCustom(state, { ...v, kg: v.mode === 'kg-reps' ? v.kg : null });
+    if (key) pick(key);
+  };
 }
 
 /** Items with group headings (Jumps, Shoulder block) inserted. */
@@ -72,8 +111,9 @@ export function bindItems(root, state, { itemById, onChange = () => {}, rerender
     if (wu) return openWarmupSheet(wu.dataset.warmup);
     const block = e.target.closest('[data-item]');
     if (!block) return;
-    const item = itemById(block.dataset.item);
-    if (e.target.closest('[data-info]')) return openExerciseSheet(item.ex, item);
+    const item = effective(state, itemById(block.dataset.item));
+    if (e.target.closest('[data-info]')) return openExerciseSheet(exInfo(state, item.ex), item);
+    if (e.target.closest('[data-swap]')) return openSwapSheet(state, item, rerender);
     const btn = e.target.closest('[data-done]');
     if (btn) {
       const i = +btn.closest('[data-i]').dataset.i;

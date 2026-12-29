@@ -1,7 +1,6 @@
 import { PLAN } from '../core/plan.js';
 import { load } from '../core/store.js';
-import { currentWeek, todaySession, nextSession, sessionById, itemById, sessionProgress, iso } from '../core/logic.js';
-import { EXERCISES } from '../core/exercises.js';
+import { currentWeek, todaySession, nextSession, sessionById, itemById, sessionProgress, effective, exInfo, iso } from '../core/logic.js';
 import { sessionHTML, warmupHTML, bindItems } from '../core/session-view.js';
 import { progressHTML, bindProgress } from '../core/progress-view.js';
 import { openBackupSheet, registerSW, esc } from '../core/ui.js';
@@ -30,11 +29,11 @@ const frame = (inner, cls = '') => `<div class="frame ${cls}"><span class="br br
 
 function storyCard(s, label) {
   const p = sessionProgress(state, s);
-  const names = [...new Map(s.items.map((i) => [i.ex, i])).values()];
+  const names = [...new Map(s.items.map((i) => effective(state, i)).map((i) => [i.ex, i])).values()];
   return frame(`<p class="story-meta">${label} · Week ${s.week.week} · ${esc(s.week.phase)}</p>
     <h1 class="story-title"><span>Strength ${s.type}</span><em>${weekday(s.date, true)}</em></h1>
     <p class="story-sub">${SESSION_NAME[s.type]}</p>
-    <ul class="story-list">${names.slice(0, 7).map((i) => `<li>${esc(EXERCISES[i.ex].name)}</li>`).join('')}${names.length > 7 ? `<li class="more">+ ${names.length - 7} more</li>` : ''}</ul>
+    <ul class="story-list">${names.slice(0, 7).map((i) => `<li>${esc(exInfo(state, i.ex).name)}</li>`).join('')}${names.length > 7 ? `<li class="more">+ ${names.length - 7} more</li>` : ''}</ul>
     <button class="cta" data-open="${s.id}">${p.done === p.total ? `Completed · ${p.total} sets` : p.done ? `Continue · ${p.done}/${p.total} sets` : 'Start session'}${icon('right')}</button>`, 'frame-story');
 }
 
