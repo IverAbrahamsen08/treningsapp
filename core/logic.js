@@ -46,8 +46,8 @@ export function effective(state, item) {
   if (!info) return base;
   // How the plan itself doses this exercise around that date (mode, level, sides, weight).
   const own = SESSIONS.flatMap((s) => s.items.filter((i) => i.ex === ex).map((i) => ({ i, date: s.date })));
-  const tpl = (own.filter((o) => o.date <= session.date).pop() ?? own[0])?.i ?? { mode: info.mode, kg: info.kg };
-  const dose = MEASURE[tpl.mode] === MEASURE[base.mode] ? base : tpl;
+  const tpl = (own.filter((o) => o.date <= session.date).pop() ?? own[0])?.i ?? info;
+  const dose = info.reps || MEASURE[tpl.mode] !== MEASURE[base.mode] ? tpl : base;
   const amount = dose.reps ?? (dose.secs && `${dose.secs} s`) ?? (dose.meters && `${dose.meters} m`);
   const target = amount ? `${base.sets}×${amount}` : `${base.sets} sets`;
   return {

@@ -6,7 +6,7 @@ import { PLAN } from '../core/plan.js';
 import { EXERCISES } from '../core/exercises.js';
 import * as L from '../core/logic.js';
 import { load, importJSON, exportJSON, setLog, addMax } from '../core/store.js';
-import { swapExercise, addCustom } from '../core/actions.js';
+import { swapExercise, addCustom, FIELDS } from '../core/actions.js';
 
 const done = (o) => ({ rir: null, done: true, ...o });
 
@@ -179,4 +179,27 @@ test('service worker: lists every app file and has a fresh version', () => {
     h.update(/\.(woff2|png)$/.test(f) ? b : b.toString('utf8').replaceAll('\r\n', '\n'));
   }
   assert.equal(version, h.digest('hex').slice(0, 10));
+});
+
+test('swap suggestions: every exercise that needs equipment has some, and they all exist', () => {
+  const gear = ['step-up', 'backpack-step-up', 'bss', 'sl-rdl', 'nordics', 'copenhagen', 'calf-raise', 'hanging-knee', 'hanging-leg', 'drop-landing', 'depth-jump',
+    'pullup', 'pullup-explosive', 'pullup-negative', 'pullup-weighted', 'chinup', 'db-bench', 'db-row', 'iyt', 'serratus', 'ext-rot', 'db-swing', 'back-hold', 'back-hold-sl', 'back-ext', 'suitcase'];
+  for (const k of gear) assert.ok(EXERCISES[k].alts?.length, k);
+  const inPlan = new Set(PLAN.flatMap((w) => w.sessions.flatMap((s) => s.items.map((i) => i.ex))));
+  for (const [k, e] of Object.entries(EXERCISES)) {
+    for (const a of e.alts ?? []) assert.ok(EXERCISES[a] && a !== k, `${k} -> ${a}`);
+    if (!inPlan.has(k)) assert.ok(e.mode in FIELDS, `${k} mode`);
+  }
+});
+
+test('swap: an alternative with its own reps uses them, otherwise the plan dose', () => {
+  const s = fresh();
+  swapExercise(s, bench(1), 'pushup');
+  assert.equal(L.effective(s, bench(1)).target, '2×8–20');
+  assert.equal(L.prefill(s, bench(1))[0].reps, 8);
+  swapExercise(s, bench(1), 'barbell-bench');
+  assert.equal(L.effective(s, bench(1)).target, '2×6');
+  const pu = PLAN[0].sessions[2].items.find((i) => i.ex === 'pullup');
+  swapExercise(s, pu, 'table-row');
+  assert.equal(L.effective(s, pu).target, '3×8–15');
 });
