@@ -59,6 +59,17 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .it-play .ic { width: 16px; height: 16px; }
 .it-target { margin: 0; color: var(--it-muted, #555); font-size: .95rem; }
 .it-swap { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 14px; margin-top: 4px; border: 1px solid var(--it-line, rgb(0 0 0 / .2)); border-radius: var(--it-radius, 8px); background: transparent; color: inherit; font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer; }
+.it-swap:disabled { opacity: .35; cursor: default; }
+.it-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.it-add { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 56px; border: 1.5px dashed var(--it-line, rgb(0 0 0 / .2)); border-radius: var(--it-radius, 8px); background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.scope { display: grid; grid-template-columns: 1fr 1fr; margin: 0; padding: 0; border: 1px solid var(--sheet-accent, #111); border-radius: var(--it-radius, 8px); overflow: hidden; }
+.scope label { position: relative; display: grid; cursor: pointer; }
+.scope input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.scope span { display: grid; place-items: center; min-height: 52px; padding: 4px 8px; text-align: center; font-weight: 600; font-size: .95rem; line-height: 1.2; }
+.scope input:checked + span { background: var(--sheet-accent, #111); color: var(--sheet-bg, #fff); }
+.scope input:focus-visible + span { outline: 2px solid var(--sheet-fg, #111); outline-offset: -4px; }
+.pick-sets { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 600; }
+.pick-sets input { box-sizing: border-box; width: 88px; min-height: 48px; border: 1px solid var(--it-line, rgb(0 0 0 / .2)); border-radius: var(--it-radius, 8px); background: var(--sheet-bg, #fff); color: var(--sheet-fg, #111); font: inherit; font-size: 1.1rem; text-align: center; }
 .it-instead { margin: 0; font-size: .85rem; color: var(--it-muted, #555); }
 .sheet-swap h3 { margin: 6px 0 0; font-size: 1rem; }
 .swap-list { list-style: none; margin: 0; padding: 0; }

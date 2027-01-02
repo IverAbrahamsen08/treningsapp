@@ -66,6 +66,8 @@ main { max-width: 600px; margin: 0 auto; min-height: 100dvh; padding: env(safe-a
 .it-last { font-size: .95rem; }
 .it-last span { color: var(--chalk); text-transform: uppercase; letter-spacing: .1em; font-size: .78rem; }
 .it.is-complete .it-name { color: var(--signal); }
+.it.is-skipped .it-name { color: var(--dust); }
+.it-add { min-height: 60px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; margin-top: 6px; }
 .sets { gap: 8px; }
 .set { grid-template-columns: 26px repeat(var(--cols, 2), minmax(0, 1fr)) auto 64px; }
 .set-n { font-weight: 900; font-size: 1.2rem; color: var(--chalk); }

@@ -1,6 +1,6 @@
 // Offline support. All files of a release are downloaded together, then open pages reload into it.
 // VERSION is a hash of FILES: the test suite fails and prints the new value when a file has changed.
-const VERSION = '656a66b312';
+const VERSION = '11196d5d37';
 const CACHE = `treningsapp-${VERSION}`;
 const FILES = [
   'index.html', 'core/base.css', 'fonts/fonts.css', 'icons/icon-192.png',

@@ -10,7 +10,7 @@ const addDays = (isoDate, n) => { const d = new Date(isoDate + 'T12:00'); d.setD
 export const SESSIONS = PLAN.flatMap((w) => w.sessions.map((s) => ({ ...s, week: w })));
 const ITEMS = new Map(SESSIONS.flatMap((s) => s.items.map((i) => [i.id, { item: i, session: s }])));
 export const sessionById = (id) => SESSIONS.find((s) => s.id === id) ?? null;
-export const itemById = (id) => ITEMS.get(id)?.item ?? null;
+export const PLAN_END = PLAN[PLAN.length - 1].start;
 export const weekEnd = (w) => addDays(w.start, 6);
 export const lo = (range) => (range == null ? null : Number(String(range).split('–')[0]));
 
@@ -38,22 +38,49 @@ export function exInfo(state, ex) {
 
 const MEASURE = { 'kg-reps': 'reps', reps: 'reps', test: 'reps', secs: 'secs', 'kg-secs': 'secs', 'kg-m': 'm', tick: 'tick' };
 
-/** The plan item as it is actually done: with the swapped-in exercise if there is one. */
-export function effective(state, item) {
-  const { item: base, session } = ITEMS.get(item.id);
-  const ex = state.swaps[base.id];
-  const info = ex && ex !== base.ex ? exInfo(state, ex) : null;
-  if (!info) return base;
-  // How the plan itself doses this exercise around that date (mode, level, sides, weight).
+/** How the plan itself doses an exercise around that date (mode, level, sides, weight); else its own info. */
+function template(ex, date, info) {
   const own = SESSIONS.flatMap((s) => s.items.filter((i) => i.ex === ex).map((i) => ({ i, date: s.date })));
-  const tpl = (own.filter((o) => o.date <= session.date).pop() ?? own[0])?.i ?? info;
-  const dose = info.reps || MEASURE[tpl.mode] !== MEASURE[base.mode] ? tpl : base;
+  return (own.filter((o) => o.date <= date).pop() ?? own[0])?.i ?? info;
+}
+
+function buildItem(base, ex, info, tpl, dose) {
   const amount = dose.reps ?? (dose.secs && `${dose.secs} s`) ?? (dose.meters && `${dose.meters} m`);
   const target = amount ? `${base.sets}×${amount}` : `${base.sets} sets`;
   return {
-    id: base.id, group: base.group, sets: base.sets, ex, mode: tpl.mode, level: tpl.level, side: tpl.side, kg: tpl.kg,
-    reps: dose.reps, secs: dose.secs, meters: dose.meters, target, full: `${info.name} ${target}`, planEx: base.ex,
+    ...base, ex, mode: tpl.mode, level: tpl.level, side: tpl.side, kg: tpl.kg,
+    reps: dose.reps, secs: dose.secs, meters: dose.meters, target, full: `${info.name} ${target}`,
   };
+}
+
+/** Plan item or added exercise by id: { item, session }, or null. */
+function find(state, id) {
+  if (ITEMS.has(id)) return ITEMS.get(id);
+  const a = Object.hasOwn(state.added, id) ? state.added[id] : null;
+  const session = a && sessionById(a.session);
+  const info = session && exInfo(state, a.ex);
+  if (!info) return null;
+  const tpl = template(a.ex, session.date, info);
+  const sets = Math.min(20, Math.max(1, Math.round(a.sets) || 3));
+  return { item: buildItem({ id, sets, added: a.series }, a.ex, info, tpl, tpl), session };
+}
+export const itemById = (state, id) => find(state, id)?.item ?? null;
+
+/** The exercises of a session: the plan's own plus added ones, without those removed from the plan. */
+export function sessionItems(state, session) {
+  const added = Object.keys(state.added).filter((id) => state.added[id]?.session === session.id).map((id) => itemById(state, id)).filter(Boolean);
+  return [...session.items, ...added].filter((i) => state.skipped[i.id] !== 'plan');
+}
+
+/** The item as it is actually done: with the swapped-in exercise if there is one. */
+export function effective(state, item) {
+  const { item: base, session } = find(state, item.id);
+  const ex = state.swaps[base.id];
+  const info = ex && ex !== base.ex ? exInfo(state, ex) : null;
+  if (!info) return base;
+  const tpl = template(ex, session.date, info);
+  const dose = info.reps || MEASURE[tpl.mode] !== MEASURE[base.mode] ? tpl : base;
+  return buildItem({ id: base.id, group: base.group, sets: base.sets, added: base.added, planEx: base.ex }, ex, info, tpl, dose);
 }
 
 const doneSets = (log) => (log?.sets ?? []).filter((s) => s.done);
@@ -61,8 +88,9 @@ const doneSets = (log) => (log?.sets ?? []).filter((s) => s.done);
 /** Logged sessions of one exercise, oldest first: [{item, session, log}] */
 export function logsForEx(state, ex) {
   return Object.entries(state.logs)
-    .filter(([id]) => ITEMS.has(id))
-    .map(([id, log]) => ({ item: effective(state, itemById(id)), session: ITEMS.get(id).session, log }))
+    .map(([id, log]) => ({ hit: find(state, id), log }))
+    .filter((r) => r.hit)
+    .map(({ hit, log }) => ({ item: effective(state, hit.item), session: hit.session, log }))
     .filter((r) => r.item.ex === ex && doneSets(r.log).length)
     .sort((a, b) => a.session.date.localeCompare(b.session.date));
 }
@@ -99,10 +127,10 @@ export function prefill(state, item) {
 
 /** Last time's sets of the same exercise (for "last time" display), or null. */
 export function lastTime(state, item) {
-  const prev = logsForEx(state, effective(state, item).ex).filter((r) => r.session.date < sessionOf(item).date).pop();
+  const prev = logsForEx(state, effective(state, item).ex).filter((r) => r.session.date < sessionOf(state, item).date).pop();
   return prev ? { date: prev.session.date, sets: doneSets(prev.log) } : null;
 }
-export const sessionOf = (item) => ITEMS.get(item.id).session;
+export const sessionOf = (state, item) => find(state, item.id).session;
 
 /** Plan rule: add weight when all sets felt easy (RIR ≥ 3) two sessions in a row. */
 export function suggestIncrease(state, ex) {
@@ -130,21 +158,40 @@ export function history(state, ex) {
 
 export function sessionVolume(state, sessionId) {
   const s = sessionById(sessionId);
-  return s.items.reduce((sum, it) => sum + doneSets(state.logs[it.id])
+  return sessionItems(state, s).reduce((sum, it) => sum + doneSets(state.logs[it.id])
     .reduce((a, set) => a + (Number(set.kg) || 0) * (Number(set.reps) || 0), 0), 0);
 }
 
 export function sessionProgress(state, session) {
-  const total = session.items.reduce((a, i) => a + i.sets, 0);
-  const done = session.items.reduce((a, i) => a + doneSets(state.logs[i.id]).length, 0);
+  let done = 0, total = 0;
+  for (const i of sessionItems(state, session)) {
+    const n = doneSets(state.logs[i.id]).length;
+    done += n;
+    total += state.skipped[i.id] ? n : state.logs[i.id]?.sets?.length || i.sets;
+  }
   return { done, total };
+}
+
+/** Nothing left to do: skipped, or every set done. */
+export const isComplete = (state, item) => Boolean(state.skipped[item.id]) || prefill(state, item).every((s) => s.done);
+
+/** Later sessions of the same type that have nothing logged yet: the ones a lasting change applies to. */
+export const laterSessions = (state, session) => SESSIONS.filter((s) => s.type === session.type && s.date > session.date && !sessionProgress(state, s).done);
+
+/** The same exercise slot in those later sessions. */
+export function laterSame(state, item) {
+  const base = itemById(state, item.id);
+  return laterSessions(state, sessionOf(state, item)).flatMap((s) => (base.added
+    ? Object.keys(state.added).filter((id) => state.added[id]?.session === s.id && state.added[id].series === base.added).map((id) => itemById(state, id)).filter(Boolean)
+    : s.items.filter((i) => i.ex === base.ex)));
 }
 
 /** Exercises that have chartable history, most logged first. */
 export function chartableExercises(state) {
   const counts = {};
   for (const [id, log] of Object.entries(state.logs)) {
-    const it = ITEMS.has(id) ? effective(state, itemById(id)) : null;
+    const hit = find(state, id);
+    const it = hit && effective(state, hit.item);
     if (it && METRIC[it.mode] && doneSets(log).length) counts[it.ex] = (counts[it.ex] ?? 0) + 1;
   }
   return Object.keys(counts).sort((a, b) => counts[b] - counts[a]);

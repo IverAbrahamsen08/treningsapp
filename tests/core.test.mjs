@@ -6,7 +6,7 @@ import { PLAN } from '../core/plan.js';
 import { EXERCISES } from '../core/exercises.js';
 import * as L from '../core/logic.js';
 import { load, importJSON, exportJSON, setLog, addMax } from '../core/store.js';
-import { swapExercise, addCustom, FIELDS } from '../core/actions.js';
+import { swapExercise, addCustom, addExercise, removeExercise, removedItems, skip, unskip, addSet, dropSet, getSets, setNote, FIELDS } from '../core/actions.js';
 
 const done = (o) => ({ rir: null, done: true, ...o });
 
@@ -92,7 +92,7 @@ test('import rejects malformed files and keeps data', () => {
 });
 
 /* ---------- swaps + own exercises ---------- */
-const fresh = () => Object.assign(load(), { logs: {}, maxPullups: [], swaps: {}, custom: {} });
+const fresh = () => Object.assign(load(), { logs: {}, maxPullups: [], swaps: {}, custom: {}, added: {}, skipped: {} });
 const bench = (w) => PLAN[w].sessions[1].items.find((i) => i.ex === 'db-bench');
 
 test('swap: barbell and dumbbell bench keep separate weights and history', () => {
@@ -166,6 +166,143 @@ test('swap: every library exercise works in every slot type; unknown ones fall b
 test('old backups without swaps still import', () => {
   const r = importJSON(JSON.stringify({ logs: {} }));
   assert.deepEqual([r.state.swaps, r.state.custom], [{}, {}]);
+});
+
+/* ---------- added, skipped and removed exercises, set count ---------- */
+const ses = (id) => L.sessionById(id);
+const exs = (s, id) => L.sessionItems(s, ses(id)).map((i) => L.effective(s, i).ex);
+const slot = (s, id, ex) => L.sessionItems(s, ses(id)).find((i) => i.ex === ex);
+
+test('add: only this session, logged and charted like the rest', () => {
+  const s = fresh();
+  const key = addCustom(s, { name: 'Cable row', mode: 'kg-reps', kg: 35 });
+  const before = L.sessionProgress(s, ses('1-B')).total;
+  const id = addExercise(s, ses('1-B'), key, { sets: 2 });
+  assert.equal(L.sessionProgress(s, ses('1-B')).total, before + 2);
+  assert.ok(!exs(s, '2-B').includes(key));
+  const item = L.itemById(s, id);
+  assert.deepEqual([L.prefill(s, item).length, L.prefill(s, item)[0].kg], [2, 35]);
+  setLog(s, id, [done({ kg: 40, reps: 10 }), done({ kg: 42, reps: 8 })]);
+  assert.deepEqual(L.history(s, key), [{ date: '2027-01-05', value: 42, unit: 'kg' }]);
+  assert.deepEqual(L.chartableExercises(s), [key]);
+  assert.equal(L.sessionVolume(s, '1-B'), 736);
+  const next = L.itemById(s, addExercise(s, ses('2-C'), key));
+  assert.equal(L.lastTime(s, next).sets[0].kg, 40);
+  assert.equal(L.prefill(s, next)[0].kg, 40);
+  const back = importJSON(exportJSON(load())).state;
+  assert.deepEqual(exs(back, '1-B'), exs(s, '1-B'));
+});
+
+test('add always: later sessions of the type, half the sets in light weeks, logged sessions untouched', () => {
+  const s = fresh();
+  setLog(s, slot(s, '3-B', 'db-bench').id, [done({ kg: 20, reps: 8 })]);
+  addExercise(s, ses('1-B'), 'pushup', { sets: 3, always: true });
+  for (const id of ['1-B', '2-B', '13-B']) assert.ok(exs(s, id).includes('pushup'), id);
+  for (const id of ['53-B', '3-B', '1-A', '1-C']) assert.ok(!exs(s, id).includes('pushup'), id);
+  assert.deepEqual(['2-B', '7-B', '13-B'].map((id) => slot(s, id, 'pushup').sets), [3, 2, 2]);
+});
+
+test('add always: not doubled where the plan already has the exercise', () => {
+  const s = fresh();
+  addExercise(s, ses('1-A'), 'hanging-knee', { always: true });
+  for (const x of L.SESSIONS) assert.ok(exs(s, x.id).filter((e) => e === 'hanging-knee').length <= 1, x.id);
+});
+
+test('skip: the day can be finished without it, done sets are kept, undo works', () => {
+  const s = fresh();
+  const session = ses('1-B');
+  const [first, ...rest] = L.sessionItems(s, session);
+  for (const i of rest) setLog(s, i.id, L.prefill(s, i).map((x) => ({ ...x, done: true })));
+  skip(s, first);
+  let p = L.sessionProgress(s, session);
+  assert.equal(p.done, p.total);
+  assert.equal(L.isComplete(s, first), true);
+  unskip(s, first);
+  p = L.sessionProgress(s, session);
+  assert.equal(p.total - p.done, first.sets);
+  setLog(s, first.id, L.prefill(s, first).map((x, i) => ({ ...x, kg: 5, done: i < 2 })));
+  skip(s, first);
+  p = L.sessionProgress(s, session);
+  assert.equal(p.done, p.total);
+  assert.equal(L.history(s, first.ex).length, 1);
+});
+
+test('remove a plan exercise from now on, then put it back', () => {
+  const s = fresh();
+  setLog(s, slot(s, '2-B', 'db-row').id, [done({ kg: 20, reps: 8 })]);
+  removeExercise(s, slot(s, '1-B', 'db-row'));
+  assert.deepEqual(['53-B', '1-B', '2-B', '3-B', '7-B'].map((id) => exs(s, id).includes('db-row')), [true, true, true, false, false]);
+  assert.deepEqual(removedItems(s, ses('3-B')).map((i) => i.ex), ['db-row']);
+  addExercise(s, ses('3-B'), 'db-row');
+  assert.deepEqual(['3-B', '4-B'].map((id) => exs(s, id).includes('db-row')), [true, false]);
+  addExercise(s, ses('4-B'), 'db-row', { always: true });
+  assert.ok(exs(s, '13-B').includes('db-row'));
+  assert.deepEqual(s.added, {});
+  removeExercise(s, slot(s, '1-B', 'db-row'));
+  unskip(s, slot(s, '1-B', 'db-row'));
+  assert.deepEqual(s.skipped, {});
+});
+
+test('remove an added exercise: gone everywhere, but logged sets stay', () => {
+  const s = fresh();
+  const id = addExercise(s, ses('1-B'), 'pushup', { always: true });
+  setLog(s, id, [done({ reps: 15 })]);
+  removeExercise(s, L.itemById(s, id));
+  assert.deepEqual(Object.keys(s.added), [id]);
+  assert.equal(L.history(s, 'pushup').length, 1);
+  const noted = addExercise(s, ses('1-C'), 'pushup');
+  setNote(s, L.itemById(s, noted), 'sore');
+  removeExercise(s, L.itemById(s, noted));
+  assert.ok(s.added[noted]);
+  const one = addExercise(s, ses('2-C'), 'pushup');
+  removeExercise(s, L.itemById(s, one));
+  assert.equal(s.added[one], undefined);
+});
+
+test('swap always: later sessions follow, logged ones do not, and it can be undone', () => {
+  const s = fresh();
+  setLog(s, slot(s, '2-B', 'db-bench').id, [done({ kg: 20, reps: 8 })]);
+  swapExercise(s, slot(s, '1-B', 'db-bench'), 'barbell-bench', { always: true });
+  assert.deepEqual(['53-B', '1-B', '2-B', '3-B', '13-B'].map((id) => exs(s, id).includes('barbell-bench')), [false, true, false, true, true]);
+  swapExercise(s, slot(s, '1-B', 'db-bench'), 'db-bench', { always: true });
+  assert.deepEqual(s.swaps, {});
+});
+
+test('swap on an added exercise', () => {
+  const s = fresh();
+  const key = addCustom(s, { name: 'Cable row', mode: 'kg-reps' });
+  const id = addExercise(s, ses('1-B'), key);
+  swapExercise(s, L.itemById(s, id), 'pushup');
+  const e = L.effective(s, L.itemById(s, id));
+  assert.deepEqual([e.ex, e.planEx, Boolean(e.added)], ['pushup', key, true]);
+});
+
+test('sets: add and drop one, done sets and the last one are safe, swap refills extra sets', () => {
+  const s = fresh();
+  const b = bench(0);
+  addSet(s, b);
+  assert.equal(getSets(s, b).length, 4);
+  assert.equal(L.sessionProgress(s, ses('51-B')).total, 27 + 1);
+  swapExercise(s, b, 'barbell-bench');
+  assert.deepEqual(getSets(s, b).map((x) => x.kg), [null, null, null, null]);
+  for (let i = 0; i < 9; i++) dropSet(s, b);
+  assert.equal(getSets(s, b).length, 1);
+  setLog(s, b.id, [done({ kg: 60, reps: 5 }), done({ kg: 60, reps: 5 })]);
+  dropSet(s, b);
+  assert.equal(getSets(s, b).length, 2);
+});
+
+test('add: every library exercise gives a valid item; broken entries are ignored', () => {
+  const s = fresh();
+  for (const ex of Object.keys(EXERCISES).filter((k) => !exs(s, '1-C').includes(k))) {
+    const e = L.itemById(s, addExercise(s, ses('1-C'), ex, { sets: 2 }));
+    assert.equal(L.prefill(s, e).length, 2);
+    assert.doesNotMatch(e.target, /undefined|null|NaN/);
+  }
+  s.added = { x: null, y: { session: '1-C', ex: 'gone' }, z: { session: 'nope', ex: 'pushup' } };
+  s.logs = { x: { sets: [done({ reps: 1 })] } };
+  assert.equal(L.sessionItems(s, ses('1-C')).length, ses('1-C').items.length);
+  assert.deepEqual(L.chartableExercises(s), []);
 });
 
 test('service worker: lists every app file and has a fresh version', () => {
